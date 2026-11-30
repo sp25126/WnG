@@ -1,0 +1,63 @@
+@baseUrl = http://localhost:3000
+@apiKey = replace-with-a-strong-random-api-key
+
+### 1. Health check (no auth)
+GET {{baseUrl}}/api/health
+
+### 2. Create a new lead (201 Created)
+POST {{baseUrl}}/api/leads
+Content-Type: application/json
+x-api-key: {{apiKey}}
+
+{
+  "name": "Maya Patel",
+  "phone": "(416) 555-0192",
+  "email": "maya@example.com",
+  "source": "website",
+  "budget": 950000,
+  "looking_for": "3-bed detached in Brampton"
+}
+
+### 3. Duplicate submission in different phone format (200 OK, merged)
+POST {{baseUrl}}/api/leads
+Content-Type: application/json
+x-api-key: {{apiKey}}
+
+{
+  "name": "Maya Patel",
+  "phone": "1-416-555-0192",
+  "source": "instagram"
+}
+
+### 4. Intentional failure: Missing API key (401 Unauthorized)
+GET {{baseUrl}}/api/leads
+
+### 5. Intentional failure: Bad input (400 Validation Error)
+POST {{baseUrl}}/api/leads
+Content-Type: application/json
+x-api-key: {{apiKey}}
+
+{
+  "name": "Bad Lead",
+  "phone": "123",
+  "email": "not-an-email",
+  "source": "tiktok"
+}
+
+### 6. List leads with filters & limit
+GET {{baseUrl}}/api/leads?status=new&source=website&limit=10
+x-api-key: {{apiKey}}
+
+### 7. Get single lead (replace with real UUID)
+GET {{baseUrl}}/api/leads/00000000-0000-0000-0000-000000000000
+x-api-key: {{apiKey}}
+
+### 8. Update lead status & add note (replace with real UUID)
+PATCH {{baseUrl}}/api/leads/00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+x-api-key: {{apiKey}}
+
+{
+  "status": "contacted",
+  "note": "Called lead, scheduled showing for Saturday."
+}
