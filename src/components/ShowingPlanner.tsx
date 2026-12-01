@@ -128,12 +128,71 @@ export default function ShowingPlanner() {
   }, []);
 
   useEffect(() => {
-    fetchWeather(selectedCity);
-  }, [selectedCity, fetchWeather]);
+    let cancelled = false;
+    fetch(`/api/weather?city=${encodeURIComponent(selectedCity)}`)
+      .then(async (res) => {
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.error ?? 'Could not load weather forecast.');
+        }
+        return json as WeatherApiResponse;
+      })
+      .then((json) => {
+        if (cancelled) return;
+        setWeather(json);
+        setWeatherError(null);
+        if (json.days?.length > 0) {
+          setExpandedDay((prev) => prev ?? json.days[0].date);
+          setBookingDate((prev) => prev || json.days[0].date);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setWeather(null);
+        setWeatherError(
+          err instanceof Error
+            ? err.message
+            : 'Live weather forecast is unavailable right now.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setWeatherLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCity]);
 
   useEffect(() => {
-    fetchShowings();
-  }, [fetchShowings]);
+    let cancelled = false;
+    fetch('/api/showings')
+      .then(async (res) => {
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.error ?? 'Could not load saved showings.');
+        }
+        return (json.data ?? []) as EnrichedShowing[];
+      })
+      .then((rows) => {
+        if (cancelled) return;
+        setShowings(rows);
+        setShowingsError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setShowingsError(
+          err instanceof Error ? err.message : 'Unable to load saved showings.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setShowingsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function handlePrefillSlot(slot: SlotRecommendation) {
     setBookingDate(slot.date);
@@ -239,7 +298,11 @@ export default function ShowingPlanner() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setSelectedCity(c.name)}
+                onClick={() => {
+                  setWeatherLoading(true);
+                  setWeatherError(null);
+                  setSelectedCity(c.name);
+                }}
                 style={{
                   minHeight: 40,
                   padding: '8px 14px',
