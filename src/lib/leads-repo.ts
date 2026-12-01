@@ -33,7 +33,7 @@ export class SupabaseLeadsRepository implements LeadsRepository {
     input: CreateLeadInput
   ): Promise<{ lead: Lead; duplicate: boolean }> {
     const db = this.getClient();
-    const { data: existing, error: lookupError } = await db
+    let { data: existing, error: lookupError } = await db
       .from('leads')
       .select('*')
       .eq('phone', input.phone)
@@ -43,6 +43,24 @@ export class SupabaseLeadsRepository implements LeadsRepository {
       throw new AppError(500, 'INTERNAL_ERROR', 'Failed to query leads.', {
         db_error: lookupError.message,
       });
+    }
+
+    let matchedBy: 'phone' | 'email' = 'phone';
+    if (!existing && input.email) {
+      const emailRes = await db
+        .from('leads')
+        .select('*')
+        .eq('email', input.email)
+        .maybeSingle<Lead>();
+      if (emailRes.error) {
+        throw new AppError(500, 'INTERNAL_ERROR', 'Failed to query leads by email.', {
+          db_error: emailRes.error.message,
+        });
+      }
+      if (emailRes.data) {
+        existing = emailRes.data;
+        matchedBy = 'email';
+      }
     }
 
     const now = new Date().toISOString();
@@ -84,7 +102,10 @@ export class SupabaseLeadsRepository implements LeadsRepository {
     const updatedNotes: LeadNote[] = [
       ...(Array.isArray(existing.notes) ? existing.notes : []),
       {
-        text: `Resubmitted via ${input.source}`,
+        text:
+          matchedBy === 'email'
+            ? `Resubmitted via ${input.source} (matched by email)`
+            : `Resubmitted via ${input.source}`,
         created_at: now,
         type: 'system',
       },

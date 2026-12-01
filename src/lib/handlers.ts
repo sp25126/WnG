@@ -22,23 +22,44 @@ async function parseJsonBody(request: Request): Promise<unknown> {
 }
 
 export function createLeadsHandlers(repo: LeadsRepository) {
+  const idempotencyCache = new Map<
+    string,
+    { status: number; body: unknown; expiresAt: number }
+  >();
+
   async function POST(request: Request): Promise<NextResponse> {
     try {
       requireApiKey(request);
+      const idempotencyKey = request.headers.get('idempotency-key')?.trim();
+      if (idempotencyKey) {
+        const cached = idempotencyCache.get(idempotencyKey);
+        if (cached && cached.expiresAt > Date.now()) {
+          return NextResponse.json(cached.body, { status: cached.status });
+        }
+      }
+
       const body = await parseJsonBody(request);
       const input = parseCreateLead(body);
       const { lead, duplicate } = await repo.createOrMerge(input);
 
-      return NextResponse.json(
-        {
-          data: lead,
-          meta: {
-            duplicate,
-            submission_count: lead.submission_count,
-          },
+      const status = duplicate ? 200 : 201;
+      const payload = {
+        data: lead,
+        meta: {
+          duplicate,
+          submission_count: lead.submission_count,
         },
-        { status: duplicate ? 200 : 201 }
-      );
+      };
+
+      if (idempotencyKey) {
+        idempotencyCache.set(idempotencyKey, {
+          status,
+          body: payload,
+          expiresAt: Date.now() + 5 * 60 * 1000,
+        });
+      }
+
+      return NextResponse.json(payload, { status });
     } catch (err) {
       return errorResponse(err);
     }

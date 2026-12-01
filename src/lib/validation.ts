@@ -11,6 +11,21 @@ import {
 
 const uuidSchema = z.string().uuid();
 
+function parseMessyBudget(val: unknown): number | null | undefined {
+  if (val === undefined) return undefined;
+  if (val === null || val === '') return null;
+  if (typeof val === 'number') return val;
+  if (typeof val === 'string') {
+    const cleaned = val.trim().toLowerCase().replace(/[$,\s]|cad/g, '');
+    const match = /^(-?\d+(?:\.\d+)?)(k|m)?$/.exec(cleaned);
+    if (!match) return Number.NaN;
+    const base = Number(match[1]);
+    const mult = match[2] === 'k' ? 1_000 : match[2] === 'm' ? 1_000_000 : 1;
+    return Math.round(base * mult);
+  }
+  return Number.NaN;
+}
+
 const createLeadSchema = z.object({
   name: z
     .string()
@@ -26,12 +41,15 @@ const createLeadSchema = z.object({
     ])
     .optional(),
   source: z.enum(LEAD_SOURCES),
-  budget: z
-    .union([
-      z.number().finite().nonnegative('Budget must be 0 or greater').int('Budget must be a whole CAD amount'),
-      z.null(),
-    ])
-    .optional(),
+  budget: z.preprocess(
+    parseMessyBudget,
+    z
+      .union([
+        z.number().finite('Budget must be a valid number').nonnegative('Budget must be 0 or greater').int('Budget must be a whole CAD amount'),
+        z.null(),
+      ])
+      .optional()
+  ),
   looking_for: z
     .union([
       z.string().trim().max(500, 'looking_for must be 500 characters or fewer').transform((v) => (v === '' ? null : v)),

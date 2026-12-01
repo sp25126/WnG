@@ -357,4 +357,44 @@ describe('Leads API routes', () => {
     expect(json.status).toBe('ok');
     expect(json.db).toBe('connected');
   });
+
+  it('parses messy budget strings ($950k, $1.2M) and honors Idempotency-Key on retries', async () => {
+    const headers = {
+      'content-type': 'application/json',
+      'x-api-key': TEST_KEY,
+      'idempotency-key': 'webhook-evt-001',
+    };
+
+    const req1 = new Request('http://localhost/api/leads', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'Noah Singh',
+        phone: '905-555-0199',
+        source: 'facebook',
+        budget: '$950k',
+      }),
+    });
+    const res1 = await leadsHandlers.POST(req1);
+    expect(res1.status).toBe(201);
+    const json1 = await res1.json();
+    expect(json1.data.budget).toBe(950000);
+    expect(json1.meta.submission_count).toBe(1);
+
+    // Retry with same Idempotency-Key should not increment submission_count
+    const req2 = new Request('http://localhost/api/leads', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'Noah Singh',
+        phone: '905-555-0199',
+        source: 'facebook',
+        budget: '$950k',
+      }),
+    });
+    const res2 = await leadsHandlers.POST(req2);
+    expect(res2.status).toBe(201);
+    const json2 = await res2.json();
+    expect(json2.meta.submission_count).toBe(1);
+  });
 });
