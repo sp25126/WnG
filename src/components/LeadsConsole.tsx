@@ -164,7 +164,10 @@ function formatPhoneDisplay(e164: string): string {
 
 export default function LeadsConsole() {
   const [mode, setMode] = useState<'demo' | 'live'>('demo');
-  const [apiKey, setApiKey] = useState('');
+  const [apiKey, setApiKey] = useState(() =>
+    typeof window !== 'undefined' ? sessionStorage.getItem('wng_api_key') ?? '' : ''
+  );
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [leads, setLeads] = useState<Lead[]>(DEMO_LEADS);
   const [selectedId, setSelectedId] = useState<string>(DEMO_LEADS[0].id);
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -202,15 +205,18 @@ export default function LeadsConsole() {
     [leads, selectedId, filteredLeads]
   );
 
-  async function loadLiveLeads() {
+  async function loadLiveLeads(cursor?: string) {
     if (!apiKey.trim()) {
       setBanner({ type: 'err', text: 'Enter your x-api-key to load live Supabase leads.' });
       return;
     }
+    sessionStorage.setItem('wng_api_key', apiKey.trim());
     setLoading(true);
     setBanner(null);
     try {
-      const res = await fetch('/api/leads?limit=50', {
+      const qs = new URLSearchParams({ limit: '20' });
+      if (cursor) qs.set('cursor', cursor);
+      const res = await fetch(`/api/leads?${qs.toString()}`, {
         headers: { 'x-api-key': apiKey.trim() },
       });
       const json = await res.json();
@@ -218,9 +224,15 @@ export default function LeadsConsole() {
         setBanner({ type: 'err', text: json?.error?.message ?? 'Failed to fetch live leads.' });
         return;
       }
-      setLeads(json.data);
-      if (json.data.length > 0) setSelectedId(json.data[0].id);
-      setBanner({ type: 'ok', text: `Loaded ${json.data.length} live leads from Supabase.` });
+      setLeads((prev) => (cursor ? [...prev, ...json.data] : json.data));
+      setNextCursor(json.pagination?.next_cursor ?? null);
+      if (!cursor && json.data.length > 0) setSelectedId(json.data[0].id);
+      setBanner({
+        type: 'ok',
+        text: cursor
+          ? `Loaded ${json.data.length} more leads.`
+          : `Loaded ${json.data.length} live leads from Supabase.`,
+      });
     } catch {
       setBanner({ type: 'err', text: 'Network error while fetching live leads.' });
     } finally {
@@ -511,7 +523,7 @@ export default function LeadsConsole() {
               </div>
               <button
                 type="button"
-                onClick={loadLiveLeads}
+                onClick={() => loadLiveLeads()}
                 disabled={loading}
                 style={{
                   padding: '6px 12px',
@@ -781,6 +793,26 @@ export default function LeadsConsole() {
               )}
             </tbody>
           </table>
+          {mode === 'live' && nextCursor && (
+            <div style={{ padding: 16, textAlign: 'center', borderTop: '1px solid var(--border-hairline)' }}>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => loadLiveLeads(nextCursor)}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border-strong)',
+                  backgroundColor: 'var(--bg-surface)',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: 500,
+                }}
+              >
+                Load more
+              </button>
+            </div>
+          )}
         </section>
 
         {/* Inspector Drawer */}
