@@ -60,6 +60,7 @@ export interface WeatherServiceDeps {
   cacheStore?: WeatherCacheStore;
   fetcher?: (city: CityConfig) => Promise<WeatherForecastPayload>;
   nowMs?: () => number;
+  forceRefresh?: boolean;
 }
 
 export interface WeatherServiceResult {
@@ -90,7 +91,7 @@ export async function getWeatherForCity(
   const nowMs = deps.nowMs ?? (() => Date.now());
 
   const cached = await cacheStore.get(city.name);
-  if (cached) {
+  if (cached && !deps.forceRefresh) {
     const ageMs = nowMs() - new Date(cached.fetched_at).getTime();
     if (ageMs >= 0 && ageMs < WEATHER_CACHE_TTL_MS) {
       return {

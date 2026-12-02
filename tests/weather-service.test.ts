@@ -88,6 +88,26 @@ describe('getWeatherForCity caching behavior', () => {
     expect(result.stale).toBe(true);
   });
 
+  it('bypasses fresh cache when forceRefresh is true', async () => {
+    const now = 1_764_600_000_000;
+    const cache = makeMemoryCache({
+      city: 'Toronto',
+      payload: SAMPLE_PAYLOAD,
+      fetched_at: new Date(now - 5 * 60 * 1000).toISOString(),
+    });
+    const fetcher = vi.fn().mockResolvedValue(SAMPLE_PAYLOAD);
+
+    const result = await getWeatherForCity('Toronto', {
+      cacheStore: cache,
+      fetcher,
+      nowMs: () => now,
+      forceRefresh: true,
+    });
+
+    expect(result.hit).toBe(false);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it('throws WeatherUnavailableError when uncached and Open-Meteo is down', async () => {
     const cache = makeMemoryCache();
     const fetcher = vi.fn().mockRejectedValue(new Error('503 Service Unavailable'));

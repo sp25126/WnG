@@ -5,7 +5,11 @@ import {
   buildWeekRecommendations,
   detectForecastWorsened,
 } from '@/lib/recommendation';
-import { createShowing, listUpcomingShowings } from '@/lib/showings-repo';
+import {
+  createShowing,
+  findConflictingShowing,
+  listUpcomingShowings,
+} from '@/lib/showings-repo';
 import { isSlotInPast } from '@/lib/toronto-time';
 import { EnrichedShowing, SlotRecommendation, TIME_SLOTS } from '@/lib/types';
 import { getWeatherForCity } from '@/lib/weather-service';
@@ -97,6 +101,17 @@ export async function POST(request: Request) {
         { error: 'Cannot book a showing slot that has already passed in Toronto time.' },
         { status: 400 }
       );
+    }
+
+    const conflict = await findConflictingShowing({
+      city: city.name,
+      property_address: parsed.data.property_address,
+      showing_date: parsed.data.showing_date,
+      time_slot: parsed.data.time_slot,
+      agent_name: parsed.data.agent_name,
+    });
+    if (conflict) {
+      return NextResponse.json({ error: conflict }, { status: 409 });
     }
 
     // Snapshot current forecast at booking time (non-fatal if weather service is down)

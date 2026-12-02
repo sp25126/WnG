@@ -9,6 +9,7 @@ import {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const cityParam = searchParams.get('city') ?? 'Toronto';
+  const forceRefresh = searchParams.get('force') === 'true';
   const city = findCity(cityParam);
 
   if (!city) {
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await getWeatherForCity(city.name);
+    const result = await getWeatherForCity(city.name, { forceRefresh });
     const { days, ranked_slots } = buildWeekRecommendations(result.payload);
 
     return NextResponse.json({
